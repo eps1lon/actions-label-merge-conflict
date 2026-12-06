@@ -24,6 +24,7 @@ async function main() {
 	const retryMax = parseInt(core.getInput("retryMax") || "5", 10);
 	const commentOnDirty = core.getInput("commentOnDirty");
 	const commentOnClean = core.getInput("commentOnClean");
+	const skipDraft = core.getInput("skipDraft") === "true";
 
 	const isPushEvent = process.env.GITHUB_EVENT_NAME === "push";
 	core.debug(`isPushEvent = ${process.env.GITHUB_EVENT_NAME} === "push"`);
@@ -41,6 +42,7 @@ async function main() {
 		after: null,
 		retryAfter,
 		retryMax,
+		skipDraft,
 	});
 
 	core.setOutput(prDirtyStatusesOutputKey, dirtyStatuses);
@@ -64,6 +66,10 @@ interface CheckDirtyContext {
 	retryAfter: number;
 	// number of allowed retries
 	retryMax: number;
+	/**
+	 * if `true`, draft pull requests are neither labeled nor commented on
+	 */
+	skipDraft: boolean;
 }
 async function checkDirty(
 	context: CheckDirtyContext,
@@ -78,6 +84,7 @@ async function checkDirty(
 		removeOnDirtyLabel,
 		retryAfter,
 		retryMax,
+		skipDraft,
 	} = context;
 
 	if (retryMax <= 0) {
@@ -89,6 +96,7 @@ async function checkDirty(
 		repository: {
 			pullRequests: {
 				nodes: Array<{
+					isDraft: boolean;
 					mergeable: string;
 					number: number;
 					permalink: string;
@@ -110,6 +118,7 @@ query openPullRequests($owner: String!, $repo: String!, $after: String, $baseRef
   repository(owner:$owner, name: $repo) { 
     pullRequests(first: 100, after: $after, states: OPEN, baseRefName: $baseRefName) {
       nodes {
+        isDraft
         mergeable
         number
         permalink
@@ -158,6 +167,12 @@ query openPullRequests($owner: String!, $repo: String!, $after: String, $baseRef
 
 		const info = (message: string) =>
 			core.info(`for PR "${pullRequest.title}": ${message}`);
+
+		// checked before the switch so drafts never trigger an "UNKNOWN" retry
+		if (skipDraft && pullRequest.isDraft) {
+			info(`skipping draft pull request`);
+			continue;
+		}
 
 		switch (pullRequest.mergeable) {
 			case "CONFLICTING":

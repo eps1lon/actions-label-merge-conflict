@@ -29709,6 +29709,7 @@ function main() {
         const retryMax = parseInt(core.getInput("retryMax") || "5", 10);
         const commentOnDirty = core.getInput("commentOnDirty");
         const commentOnClean = core.getInput("commentOnClean");
+        const skipDraft = core.getInput("skipDraft") === "true";
         const isPushEvent = process.env.GITHUB_EVENT_NAME === "push";
         core.debug(`isPushEvent = ${process.env.GITHUB_EVENT_NAME} === "push"`);
         const baseRefName = isPushEvent ? getBranchName(github.context.ref) : null;
@@ -29723,6 +29724,7 @@ function main() {
             after: null,
             retryAfter,
             retryMax,
+            skipDraft,
         });
         core.setOutput(prDirtyStatusesOutputKey, dirtyStatuses);
     });
@@ -29730,7 +29732,7 @@ function main() {
 const continueOnMissingPermissions = () => core.getInput("continueOnMissingPermissions") === "true" || false;
 function checkDirty(context) {
     return __awaiter(this, void 0, void 0, function* () {
-        const { after, baseRefName, client, commentOnClean, commentOnDirty, dirtyLabel, removeOnDirtyLabel, retryAfter, retryMax, } = context;
+        const { after, baseRefName, client, commentOnClean, commentOnDirty, dirtyLabel, removeOnDirtyLabel, retryAfter, retryMax, skipDraft, } = context;
         if (retryMax <= 0) {
             core.warning("reached maximum allowed retries");
             return {};
@@ -29740,6 +29742,7 @@ query openPullRequests($owner: String!, $repo: String!, $after: String, $baseRef
   repository(owner:$owner, name: $repo) { 
     pullRequests(first: 100, after: $after, states: OPEN, baseRefName: $baseRefName) {
       nodes {
+        isDraft
         mergeable
         number
         permalink
@@ -29780,6 +29783,11 @@ query openPullRequests($owner: String!, $repo: String!, $after: String, $baseRef
         for (const pullRequest of pullRequests) {
             core.debug(JSON.stringify(pullRequest, null, 2));
             const info = (message) => core.info(`for PR "${pullRequest.title}": ${message}`);
+            // checked before the switch so drafts never trigger an "UNKNOWN" retry
+            if (skipDraft && pullRequest.isDraft) {
+                info(`skipping draft pull request`);
+                continue;
+            }
             switch (pullRequest.mergeable) {
                 case "CONFLICTING":
                     info(`add "${dirtyLabel}", remove "${removeOnDirtyLabel ? removeOnDirtyLabel : `nothing`}"`);
