@@ -93,3 +93,19 @@ String. Comment to add when the pull request is conflicting. Supports markdown.
 String. Comment to add when the pull request is not conflicting anymore. Supports markdown.
 
 **Default**: No comment is posted.
+
+### `skipDraft`
+
+Boolean. Whether to skip draft pull requests. If `true`, this action neither adds nor removes labels and posts no comments on draft pull requests. Ready for review pull requests are processed as usual.
+
+```yaml
+- uses: eps1lon/actions-label-merge-conflict@v3
+  with:
+    dirtyLabel: "PR: needs rebase"
+    repoToken: "${{ secrets.GITHUB_TOKEN }}"
+    skipDraft: true
+```
+
+To label a pull request as soon as it leaves draft state, add `ready_for_review` to the `pull_request_target` types of your workflow.
+
+**Default**: false
